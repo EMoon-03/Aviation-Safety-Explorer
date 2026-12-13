@@ -13,7 +13,7 @@ authors = [{ name = "Edward Moon" }]
 dependencies = [
     "click>=8.1",
     "numpy>=1.26",
-    "scikit-learn>=1.4",
+    "scikit-learn>=1.10,<1.11",  # pinned: saved models must load with the same version
     "joblib>=1.3",
 ]
 

@@ -49,6 +49,7 @@ function TrendsView() {
           Each month, we compare a cause’s share of reports with its long-run average. A month is marked
           when the share rises above its control limit, which is set three standard deviations above the
           average and widens for months with few reports, so small months don’t raise false alarms.
+          Recent months appear once most of their NTSB investigations have a cause.
         </p>
       </section>
 

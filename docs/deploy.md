@@ -4,24 +4,50 @@ The site is one Docker container: FastAPI serves the API and the built
 Next.js pages. These steps deploy it to Google Cloud Run, which gives you a
 public `https://….run.app` link and scales to zero when nobody is using it.
 
-## 1. Build the real database on your machine
+## Fastest path: Google Cloud Shell (nothing to install)
+
+Open https://shell.cloud.google.com, signed in with the Google account you want
+to host on, and run:
+
+```bash
+gcloud config set project YOUR_PROJECT_ID   # a project with billing enabled
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+git clone https://github.com/EMoon-03/Aviation-Safety-Explorer && cd Aviation-Safety-Explorer
+deploy/fetch_data.sh
+gcloud run deploy aviation-safety-explorer --source . --region us-east1 \
+  --allow-unauthenticated --memory 2Gi --max-instances 2 --min-instances 0
+```
+
+`fetch_data.sh` downloads the database and model that the **Build data**
+GitHub workflow publishes to the `data-latest` release. The deploy command
+prints the public URL when it finishes. The sections below explain each part.
+
+## 1. Get the real database
 
 The public site should show real reports. Without a database, the container
 falls back to synthetic demo data and shows a "demo data" banner.
 
+**Easiest:** run the **Build data** workflow (Actions tab, then Run workflow;
+it also runs monthly). It downloads the NTSB database, builds everything on
+GitHub's servers, and publishes it as the `data-latest` release. Then:
+
+```bash
+deploy/fetch_data.sh   # puts avsafe.db and models/ in deploy/data
+```
+
+**By hand**, for example to add ASRS exports:
+
 ```bash
 pip install -e ".[web,dev]"
-# NTSB: see docs/data_sources.md for downloading avall.zip and exporting with mdb-export
+scripts/export_ntsb.sh avall.mdb data/ntsb   # needs mdbtools
 avsafe --db deploy/data/avsafe.db ingest ntsb data/ntsb
-# ASRS: one command per CSV export
-avsafe --db deploy/data/avsafe.db ingest asrs data/asrs/export_2023.csv
-avsafe --db deploy/data/avsafe.db stats            # check counts and reject reasons
+avsafe --db deploy/data/avsafe.db ingest asrs data/asrs/export_2023.csv   # one per ASRS file
+avsafe --db deploy/data/avsafe.db stats
 cd deploy/data && avsafe --db avsafe.db train && avsafe --db avsafe.db predict && cd ../..
 ```
 
 `train` writes the model to `models/` in the current directory, which is why
-it runs inside `deploy/data`. You should end up with `deploy/data/avsafe.db`
-and `deploy/data/models/`.
+it runs inside `deploy/data`.
 
 ## 2. Try the site locally
 
@@ -74,5 +100,9 @@ The command prints the public URL when it finishes.
 
 ## 4. Updating the data
 
-Re-run step 1 with a fresh NTSB export (ingest is incremental, so only new
-and changed reports are processed), retrain, then re-run the deploy command.
+The Build data workflow refreshes the release monthly. To update the live
+site, run `deploy/fetch_data.sh` and the deploy command again.
+
+`gcloud run deploy --source .` uploads what `.gcloudignore` allows. That file
+deliberately includes `deploy/data`; without it, gcloud would follow
+`.gitignore`, skip the database, and the site would fall back to demo data.

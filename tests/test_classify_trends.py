@@ -26,3 +26,15 @@ def test_p_chart_flags_injected_spike(loaded):
     assert len(flagged) <= 8  # a 3-sigma chart should rarely fire on normal months
     for p in points:
         assert 0 <= p.share <= 1 and p.share == p.count / p.n
+
+
+def test_months_with_mostly_open_investigations_are_skipped(loaded):
+    # Make most of Dec 2024's reports unlabeled, as if their investigations were still open.
+    ids = [r[0] for r in loaded.execute(
+        "SELECT report_id FROM reports WHERE source = 'ntsb' AND event_date LIKE '2024-12%'")]
+    assert len(ids) >= 3
+    keep = len(ids) // 3
+    loaded.executemany("UPDATE reports SET label = NULL WHERE report_id = ?", [(i,) for i in ids[keep:]])
+    months = {p.month for p in trends.p_chart(loaded, "Aircraft-Aircraft power plant", "ntsb", min_month_n=1)}
+    assert "2024-12" not in months
+    assert "2024-11" in months

@@ -6,6 +6,12 @@ classify reports by cause, and flag cause categories that are rising.
 
 **Live site:** _add your Cloud Run link here after deploying ([docs/deploy.md](docs/deploy.md))._
 
+![Search results for "carburetor icing partial loss of power"](docs/images/search.png)
+
+Currently loaded: **28,279 NTSB accident reports (2008 to November 2026)**,
+rebuilt monthly from the NTSB's public database by the
+[Build data](.github/workflows/build-data.yml) workflow.
+
 ```
 NTSB avall.mdb ──mdb-export──► CSVs ─┐
                                      ├─► incremental ingest ─► SQLite ─┬─► cause classifier (TF-IDF + logistic regression)
@@ -30,6 +36,33 @@ see similar ones, and view a trend chart for any cause.
   engine only scores those, with the same scores as an unfiltered search.
 - One container serves both the API and the static site, so deployment is a
   single `gcloud run deploy` ([docs/deploy.md](docs/deploy.md)).
+
+| Report with similar incidents | Cause trend with control limits |
+|---|---|
+| ![Report page](docs/images/report.png) | ![Trends page](docs/images/trends.png) |
+
+| Home | Phone |
+|---|---|
+| ![Home page](docs/images/home.png) | ![Search on a phone](docs/images/mobile.png) |
+
+## Results on the real data
+
+From the latest data build (28,279 NTSB reports, 24,402 with an official cause):
+
+| What | Result |
+|---|---|
+| Rows rejected by quality checks | 3,272, all with narratives under 40 characters |
+| Cause classifier, 17 categories, newest 20% held out | accuracy 0.41, macro-F1 0.38 |
+| Best-predicted causes | power plant (F1 0.65), physical environment (0.60), aircraft systems (0.55) |
+| Hardest causes | pilot decisions vs. task performance, which overlap heavily in the narratives |
+| Open investigations classified by the model | 3,877 |
+
+The classifier is a baseline; [docs/trade_study.md](docs/trade_study.md) is
+where stronger models get compared against it.
+
+The trend chart drops the newest months until one has an official cause for at
+least 80% of its reports. Without that, recent months look artificially low on
+slow-to-investigate causes like engine failures, because simple cases close first.
 
 ## Quick start (synthetic sample data)
 
@@ -104,14 +137,15 @@ both return identical rankings.
 
 ## Benchmark
 
-`python benchmarks/bench_search.py` (50,000 synthetic documents, one run):
+`python benchmarks/bench_search.py --db deploy/data/avsafe.db` on the
+28,279 real NTSB reports (10 queries, 5 repeats, 2-core machine):
 
 | Engine | Index build | Median query |
 |---|---|---|
-| Python | 0.91 s | 20.3 ms |
-| C++ | 0.35 s | 0.22 ms |
+| Python | 7.21 s | 11.8 ms |
+| C++ | 2.47 s | 0.18 ms |
 
-Re-run with `--db avsafe.db` on the real data before quoting numbers.
+C++ is 64x faster per query and 2.9x faster to index.
 
 ## Layout
 
@@ -122,7 +156,8 @@ web/                 Next.js frontend (static export)
 deploy/              container entrypoint; put the real database in deploy/data
 tests/               pytest suite (ingest, quality, classifier, trends, C++/Python parity, API, CLI)
 benchmarks/          search benchmark
-docs/                data source guide, deployment guide, trade study
+docs/                data source guide, deployment guide, trade study, screenshots
+scripts/             NTSB table export (mdbtools)
 ```
 
 ## Roadmap
@@ -130,4 +165,5 @@ docs/                data source guide, deployment guide, trade study
 - Trade study: TF-IDF vs. sentence embeddings vs. an LLM classifier ([docs/trade_study.md](docs/trade_study.md))
 - Engine-failure view linking power-plant findings to the turbofan RUL project
 - Persist the search index instead of rebuilding it at startup
-- Scheduled monthly NTSB refresh (GitHub Actions) and redeploy
+- Automatic redeploy after each monthly data build
+- Leave "Not determined" findings out of training
