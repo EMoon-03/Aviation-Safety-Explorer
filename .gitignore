@@ -18,3 +18,4 @@ web/tsconfig.tsbuildinfo
 deploy/data/*
 !deploy/data/.gitkeep
 /raw/
+/raw/
