@@ -1,0 +1,82 @@
+name: Build data
+
+# Downloads the NTSB database, runs the pipeline, and publishes the result as the
+# "data-latest" release: avsafe.db.gz plus models.tar.gz. Deploys pull from there.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 3 * *"   # monthly, after the NTSB's start-of-month refresh
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-data
+  cancel-in-progress: false
+
+env:
+  NTSB_URL: https://data.ntsb.gov/avdata/FileDirectory/DownloadFile?fileID=avall.zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q mdbtools
+          pip install ".[web]"
+
+      - name: Download NTSB database
+        run: |
+          mkdir -p raw
+          curl -fsSL --retry 3 -o raw/avall.zip "$NTSB_URL"
+          unzip -o -q raw/avall.zip -d raw
+          ls -la raw
+
+      - name: Export tables
+        run: scripts/export_ntsb.sh "$(ls raw/*.mdb | head -1)" raw/ntsb
+
+      - name: Ingest, train, predict
+        working-directory: deploy/data
+        run: |
+          avsafe --db avsafe.db ingest ntsb ../../raw/ntsb
+          avsafe --db avsafe.db stats | tee stats.txt
+          avsafe --db avsafe.db train | tee train.txt
+          avsafe --db avsafe.db predict
+
+      - name: Summary
+        working-directory: deploy/data
+        run: |
+          {
+            echo "## Data build"
+            echo '```'
+            cat stats.txt
+            echo
+            head -3 train.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish release
+        working-directory: deploy/data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gzip -kf avsafe.db
+          tar -czf models.tar.gz models
+          {
+            echo "NTSB data built $(date -u +%Y-%m-%d) by workflow run ${{ github.run_id }}."
+            echo
+            head -3 train.txt
+          } > notes.md
+          if gh release view data-latest >/dev/null 2>&1; then
+            gh release upload data-latest avsafe.db.gz models.tar.gz stats.txt --clobber
+            gh release edit data-latest --notes-file notes.md
+          else
+            gh release create data-latest avsafe.db.gz models.tar.gz stats.txt \
+              --title "Latest data" --notes-file notes.md --latest=false
+          fi

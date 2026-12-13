@@ -98,3 +98,15 @@ def test_missing_column_fails_clearly_and_marks_run(cfg, sample_dir, tmp_path):
         ingest.ingest_ntsb(conn, src, cfg)
     assert conn.execute("SELECT status FROM ingest_runs").fetchone()[0] == "failed"
     assert conn.execute("SELECT COUNT(*) FROM reports").fetchone()[0] == 0
+
+
+def test_ntsb_columns_match_case_insensitively(cfg, sample_dir, tmp_path):
+    src = tmp_path / "ntsb"
+    shutil.copytree(sample_dir / "ntsb", src)
+    for name, old, new in [("Findings.csv", "Cm_inPC", "CM_INPC"), ("events.csv", "ev_date", "EV_DATE")]:
+        path = src / name
+        path.write_text(path.read_text().replace(old, new, 1))
+    conn = connect(cfg.db_path)
+    stats = ingest.ingest_ntsb(conn, src, cfg)
+    assert stats.inserted == 600
+    assert conn.execute("SELECT COUNT(*) FROM reports WHERE label IS NOT NULL").fetchone()[0] == 600

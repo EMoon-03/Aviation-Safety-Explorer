@@ -18,6 +18,7 @@ class NTSBColumns:
 
     Tables are linked by `ev_id`. Findings and narratives are per aircraft
     (`Aircraft_Key`); this project rolls them up to one record per event.
+    Column names are matched case-insensitively.
     """
 
     events_file: str = "events.csv"
@@ -31,6 +32,7 @@ class NTSBColumns:
     narrative: str = "narr_accp"            # preliminary/factual narrative
     narrative_fallback: str = "narr_accf"   # used when the primary column is empty
     probable_cause: str = "narr_cause"      # stored as synopsis; never used as classifier input
+    finding_number: str = "finding_no"
     finding_description: str = "finding_description"
     finding_in_probable_cause: str = "Cm_inPC"
     aircraft_make: str = "acft_make"

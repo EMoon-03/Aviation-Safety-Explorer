@@ -16,7 +16,7 @@ import sqlite3
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 from .config import ASRSColumns, Config, NTSBColumns
@@ -48,9 +48,12 @@ def _hash_files(paths: Iterable[Path]) -> str:
     return h.hexdigest()
 
 
-def _read_csv(path: Path) -> Iterator[dict[str, str]]:
+def _read_csv(path: Path, lower_keys: bool = False) -> Iterator[dict[str, str]]:
     with path.open(newline="", encoding="utf-8-sig", errors="replace") as fh:
-        yield from csv.DictReader(fh)
+        reader = csv.DictReader(fh)
+        if lower_keys and reader.fieldnames:
+            reader.fieldnames = [f.strip().lower() for f in reader.fieldnames]
+        yield from reader
 
 
 def _require_columns(path: Path, header: Iterable[str], needed: Iterable[str]) -> None:
@@ -76,7 +79,13 @@ def label_from_finding(description: str | None, depth: int) -> str | None:
 
 
 def read_ntsb(directory: Path, cols: NTSBColumns, label_depth: int) -> Iterator[tuple[Record, str | None]]:
-    """Yield one record per NTSB event from mdb-export CSVs, plus the raw date string."""
+    """Yield one record per NTSB event from mdb-export CSVs, plus the raw date string.
+
+    Column names are matched case-insensitively (NTSB has changed capitalization
+    between releases, e.g. Cm_inPC vs cm_inPC).
+    """
+    cols = replace(cols, **{f.name: getattr(cols, f.name).lower()
+                            for f in fields(cols) if not f.name.endswith("_file")})
     events_path = directory / cols.events_file
     narr_path = directory / cols.narratives_file
     find_path = directory / cols.findings_file
@@ -84,7 +93,7 @@ def read_ntsb(directory: Path, cols: NTSBColumns, label_depth: int) -> Iterator[
 
     narratives: dict[str, list[str]] = defaultdict(list)
     causes: dict[str, list[str]] = defaultdict(list)
-    rows = _read_csv(narr_path)
+    rows = _read_csv(narr_path, lower_keys=True)
     first = next(rows, None)
     if first is not None:
         _require_columns(narr_path, first.keys(), [cols.event_id, cols.narrative, cols.probable_cause])
@@ -98,30 +107,40 @@ def read_ntsb(directory: Path, cols: NTSBColumns, label_depth: int) -> Iterator[
 
     labels: dict[str, str] = {}
     if find_path.exists():
-        rows = _read_csv(find_path)
+        rows = _read_csv(find_path, lower_keys=True)
         first = next(rows, None)
         if first is not None:
             _require_columns(
                 find_path, first.keys(),
                 [cols.event_id, cols.finding_description, cols.finding_in_probable_cause],
             )
-            # First finding cited in the probable cause wins (files list findings in order).
-            for row in [first, *rows]:
+            # The lowest-numbered finding cited in the probable cause wins.
+            best: dict[str, tuple[float, str]] = {}
+            for order, row in enumerate([first, *rows]):
                 ev = row[cols.event_id].strip()
                 in_pc = (row.get(cols.finding_in_probable_cause) or "").strip().lower() in _TRUE
-                if in_pc and ev not in labels:
-                    if label := label_from_finding(row.get(cols.finding_description), label_depth):
-                        labels[ev] = label
+                if not in_pc:
+                    continue
+                label = label_from_finding(row.get(cols.finding_description), label_depth)
+                if not label:
+                    continue
+                try:
+                    rank = float(row.get(cols.finding_number) or "")
+                except ValueError:
+                    rank = 1e9 + order  # no number: fall back to file order
+                if ev not in best or rank < best[ev][0]:
+                    best[ev] = (rank, label)
+            labels = {ev: label for ev, (_, label) in best.items()}
 
     aircraft: dict[str, str] = {}
     if acft_path.exists():
-        for row in _read_csv(acft_path):
+        for row in _read_csv(acft_path, lower_keys=True):
             ev = row.get(cols.event_id, "").strip()
             name = clean_text(f"{row.get(cols.aircraft_make, '')} {row.get(cols.aircraft_model, '')}")
             if ev and name and ev not in aircraft:
                 aircraft[ev] = name
 
-    rows = _read_csv(events_path)
+    rows = _read_csv(events_path, lower_keys=True)
     first = next(rows, None)
     if first is None:
         return
