@@ -7,7 +7,7 @@ name = "avsafe"
 version = "0.1.0"
 description = "Aviation safety report explorer: incremental NTSB/ASRS pipeline, cause classifier, C++ BM25 search, and trend detection"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [{ name = "Edward Moon" }]
 dependencies = [

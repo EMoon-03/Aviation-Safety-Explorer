@@ -66,7 +66,7 @@ slow-to-investigate causes like engine failures, because simple cases close firs
 
 ## Quick start (synthetic sample data)
 
-Requires Python 3.11+, a C++17 compiler and CMake.
+Requires Python 3.12+, a C++17 compiler and CMake.
 
 ```bash
 pip install -e ".[web,dev]"      # builds the C++ extension
