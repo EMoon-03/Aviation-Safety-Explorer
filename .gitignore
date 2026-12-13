@@ -8,8 +8,8 @@ dist/
 *.db
 *.db-wal
 *.db-shm
-models/
-data/
+/models/
+/data/
 avsafe.toml
 web/node_modules/
 web/.next/
