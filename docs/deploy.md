@@ -1,8 +1,8 @@
 # Putting the site online
 
 Current setup: the website is on **Vercel** and the API is on **Google Cloud
-Run**. Vercel forwards every `/api/...` request to Cloud Run (see
-`web/vercel.json`), so the whole site lives at one address.
+Run**. On Vercel, Next.js forwards every `/api/...` request to Cloud Run (see
+`web/next.config.mjs`), so the whole site lives at one address.
 
 The Docker container on Cloud Run can also serve the website by itself, so
 Cloud Run alone works too. These steps deploy it; it scales to zero when
@@ -61,7 +61,7 @@ then run the same `gcloud run deploy` command.
 2. Set **Root Directory** to `web`. Vercel detects Next.js.
 3. Deploy. Every push to `main` redeploys the site.
 
-If the Cloud Run URL ever changes, update it in `web/vercel.json`.
+If the Cloud Run URL ever changes, set `AVSAFE_API_ORIGIN` in the Vercel project's environment variables (or update the default in `web/next.config.mjs`) and redeploy.
 
 ## 1. Get the real database
 

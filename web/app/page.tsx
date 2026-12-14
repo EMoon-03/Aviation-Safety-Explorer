@@ -119,8 +119,10 @@ function SearchPage() {
         </div>
         {meta && (
           <p className="stats-line">
-            <strong>{(meta.reports.ntsb ?? 0).toLocaleString()}</strong> NTSB accident reports and{" "}
-            <strong>{(meta.reports.asrs ?? 0).toLocaleString()}</strong> NASA incident reports
+            <strong>{(meta.reports.ntsb ?? 0).toLocaleString()}</strong> NTSB accident reports
+            {meta.reports.asrs ? (
+              <> and <strong>{meta.reports.asrs.toLocaleString()}</strong> NASA incident reports</>
+            ) : null}
             {years ? `, ${years}` : ""}.
           </p>
         )}
