@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://aviation-safety-explorer-769545290261.us-east1.run.app/api/:path*"
+    }
+  ]
+}

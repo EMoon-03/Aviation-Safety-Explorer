@@ -1,8 +1,12 @@
 # Putting the site online
 
-The site is one Docker container: FastAPI serves the API and the built
-Next.js pages. These steps deploy it to Google Cloud Run, which gives you a
-public `https://….run.app` link and scales to zero when nobody is using it.
+Current setup: the website is on **Vercel** and the API is on **Google Cloud
+Run**. Vercel forwards every `/api/...` request to Cloud Run (see
+`web/vercel.json`), so the whole site lives at one address.
+
+The Docker container on Cloud Run can also serve the website by itself, so
+Cloud Run alone works too. These steps deploy it; it scales to zero when
+nobody is using it.
 
 ## Fastest path: Google Cloud Shell (nothing to install)
 
@@ -10,8 +14,17 @@ Open https://shell.cloud.google.com, signed in with the Google account you want
 to host on, and run:
 
 ```bash
-gcloud config set project YOUR_PROJECT_ID   # a project with billing enabled
+PROJECT=YOUR_PROJECT_ID   # a project with billing enabled
+gcloud config set project $PROJECT
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+
+# New projects: let the default build account read uploaded source (one time)
+NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+gcloud projects add-iam-policy-binding $PROJECT \
+  --member=serviceAccount:$NUMBER-compute@developer.gserviceaccount.com \
+  --role=roles/run.builder --condition=None
+# wait ~2 minutes for the permission to apply
+
 git clone https://github.com/EMoon-03/Aviation-Safety-Explorer && cd Aviation-Safety-Explorer
 deploy/fetch_data.sh
 gcloud run deploy aviation-safety-explorer --source . --region us-east1 \
@@ -21,6 +34,29 @@ gcloud run deploy aviation-safety-explorer --source . --region us-east1 \
 `fetch_data.sh` downloads the database and model that the **Build data**
 GitHub workflow publishes to the `data-latest` release. The deploy command
 prints the public URL when it finishes. The sections below explain each part.
+
+**If the deploy says "Setting IAM policy failed"**, the service is running but
+not yet public. Make it public with:
+
+```bash
+gcloud run services add-iam-policy-binding aviation-safety-explorer \
+  --region=us-east1 --member=allUsers --role=roles/run.invoker
+```
+
+If your account blocks `allUsers`, use this instead:
+`gcloud run services update aviation-safety-explorer --region us-east1 --no-invoker-iam-check`.
+
+**To update the API later:** `cd ~/Aviation-Safety-Explorer && git pull && deploy/fetch_data.sh`,
+then run the same `gcloud run deploy` command.
+
+## Vercel (website)
+
+1. Sign in at vercel.com with GitHub, choose **Add New → Project**, and import
+   this repository.
+2. Set **Root Directory** to `web`. Vercel detects Next.js.
+3. Deploy. Every push to `main` redeploys the site.
+
+If the Cloud Run URL ever changes, update it in `web/vercel.json`.
 
 ## 1. Get the real database
 

@@ -84,3 +84,9 @@ def test_input_limits(client):
     assert client.get("/api/search", params={"q": "x" * 301}).status_code == 422
     assert client.get("/api/search", params={"limit": 500}).status_code == 422
     assert client.get("/api/search", params={"source": "faa"}).status_code == 422
+
+
+def test_trailing_slash_is_accepted_without_redirect(client):
+    for path in ["/api/meta/", "/api/search/?q=engine", "/api/causes/"]:
+        r = client.get(path, follow_redirects=False)
+        assert r.status_code == 200, (path, r.status_code)

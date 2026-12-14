@@ -198,6 +198,12 @@ def create_app(db_path: Path | None = None, model_dir: Path | None = None,
 
     @app.middleware("http")
     async def cache_headers(request, call_next):
+        # Accept /api/search/ as well as /api/search. Hosts in front of the API
+        # (e.g. Vercel with trailing-slash URLs) may add the slash, and FastAPI's
+        # own fix is a redirect to this server's hostname, which breaks proxying.
+        path = request.scope["path"]
+        if path.startswith("/api/") and len(path) > 5 and path.endswith("/"):
+            request.scope["path"] = path.rstrip("/")
         response: Response = await call_next(request)
         if request.url.path.startswith("/api/") and request.method == "GET":
             response.headers.setdefault("Cache-Control", "public, max-age=300")
