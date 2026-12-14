@@ -1,0 +1,15 @@
+# Render Blueprint: in the Render dashboard choose New > Blueprint and pick this repo.
+# The Docker build pulls the latest data from this repo's data-latest release.
+services:
+  - type: web
+    name: aviation-safety-explorer
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass   # redeploy on each push to main, once CI passes
+    envVars:
+      - key: PORT
+        value: "8080"

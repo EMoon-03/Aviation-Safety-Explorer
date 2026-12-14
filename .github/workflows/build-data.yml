@@ -74,9 +74,9 @@ jobs:
             head -3 train.txt
           } > notes.md
           if gh release view data-latest >/dev/null 2>&1; then
-            gh release upload data-latest avsafe.db.gz models.tar.gz stats.txt --clobber
+            gh release upload data-latest avsafe.db.gz models.tar.gz models/cause_model.json stats.txt --clobber
             gh release edit data-latest --notes-file notes.md
           else
-            gh release create data-latest avsafe.db.gz models.tar.gz stats.txt \
+            gh release create data-latest avsafe.db.gz models.tar.gz models/cause_model.json stats.txt \
               --title "Latest data" --notes-file notes.md --latest=false
           fi

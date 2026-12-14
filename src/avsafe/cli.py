@@ -9,7 +9,7 @@ from pathlib import Path
 
 import click
 
-from . import classify, ingest, sample, search, trends
+from . import classify, fetch, ingest, sample, search, trends
 from .config import Config, load_config
 from .db import connect
 
@@ -42,6 +42,19 @@ def demo_data(out_dir: Path) -> None:
     sample.write_ntsb(out_dir / "ntsb")
     sample.write_asrs(out_dir / "asrs" / "asrs_export.csv")
     click.echo(f"Wrote {out_dir / 'ntsb'} and {out_dir / 'asrs' / 'asrs_export.csv'}")
+
+
+@main.command("fetch-data")
+@click.option("--url", default=fetch.DEFAULT_URL, show_default=True,
+              help="Release folder holding avsafe.db.gz and cause_model.json.")
+@click.option("--model-dir", type=click.Path(path_type=Path), default=None,
+              help="Where to put the model metadata (default: the configured model_dir).")
+@click.pass_obj
+def fetch_data(cfg: Config, url: str, model_dir: Path | None) -> None:
+    """Download a published data build (database + model metadata) for serving."""
+    model_dir = model_dir or cfg.model_dir
+    fetch.fetch_build(cfg.db_path, model_dir, url)
+    click.echo(f"Downloaded {cfg.db_path} and {model_dir / classify.META_FILE}")
 
 
 @main.group("ingest")
@@ -135,7 +148,7 @@ def search_cmd(cfg: Config, query: str, k: int, source: str | None, use_python: 
     conn = _conn(cfg)
     engine = search.make_engine(prefer_cpp=not use_python)
     t0 = time.perf_counter()
-    n = search.build_index(conn, engine, source)
+    n = len(search.build_index(conn, engine, source))
     t1 = time.perf_counter()
     hits = engine.search(query, k)
     t2 = time.perf_counter()

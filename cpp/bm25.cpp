@@ -64,6 +64,22 @@ void BM25Index::add(const std::string& id, const std::string& text) {
     total_len_ += tokens.size();
 }
 
+void BM25Index::compact() {
+    for (auto& plist : postings_) plist.shrink_to_fit();
+    postings_.shrink_to_fit();
+    ids_.shrink_to_fit();
+    doc_len_.shrink_to_fit();
+}
+
+std::size_t BM25Index::memory_bytes() const {
+    std::size_t bytes = postings_.capacity() * sizeof(std::vector<Posting>);
+    for (const auto& plist : postings_) bytes += plist.capacity() * sizeof(Posting);
+    for (const auto& id : ids_) bytes += sizeof(std::string) + id.capacity();
+    for (const auto& [term, _] : vocab_) bytes += sizeof(std::string) + term.capacity() + 16;
+    bytes += doc_len_.capacity() * sizeof(std::uint32_t);
+    return bytes;
+}
+
 std::vector<std::pair<std::string, double>> BM25Index::search(const std::string& query,
                                                               std::size_t k) const {
     return search_impl(query, k, nullptr);

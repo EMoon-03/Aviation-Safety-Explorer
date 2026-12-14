@@ -35,6 +35,11 @@ gcloud run deploy aviation-safety-explorer --source . --region us-east1 \
 GitHub workflow publishes to the `data-latest` release. The deploy command
 prints the public URL when it finishes. The sections below explain each part.
 
+The Docker build also downloads that release by itself when `deploy/data` has
+no database, so `fetch_data.sh` is optional. It's useful to pin the exact data
+you tested locally. Hosts that build straight from GitHub, like Render
+(`render.yaml`), rely on this.
+
 **If the deploy says "Setting IAM policy failed"**, the service is running but
 not yet public. Make it public with:
 

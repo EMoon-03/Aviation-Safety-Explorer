@@ -31,6 +31,8 @@ PYBIND11_MODULE(_bm25, m) {
         .def("search_masked", &avsafe::BM25Index::search_masked, py::arg("query"), py::arg("k"),
              py::arg("allowed"), py::call_guard<py::gil_scoped_release>(),
              "Like search(), restricted to documents where allowed[i] is True (insertion order).")
+        .def("compact", &avsafe::BM25Index::compact, "Release spare capacity once indexing is done.")
+        .def_property_readonly("memory_bytes", &avsafe::BM25Index::memory_bytes)
         .def("__len__", &avsafe::BM25Index::size)
         .def_property_readonly("vocab_size", &avsafe::BM25Index::vocab_size);
 }

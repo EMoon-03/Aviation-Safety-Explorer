@@ -26,6 +26,7 @@ class SearchEngine(Protocol):
     def add_many(self, ids: list[str], texts: list[str]) -> None: ...
     def search(self, query: str, k: int = 10) -> list[tuple[str, float]]: ...
     def search_masked(self, query: str, k: int, allowed: list[bool]) -> list[tuple[str, float]]: ...
+    def compact(self) -> None: ...
     def __len__(self) -> int: ...
 
 
@@ -82,6 +83,9 @@ class PyBM25Index:
         top = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
         return [(self.ids[doc], score) for doc, score in top]
 
+    def compact(self) -> None:
+        pass  # Python lists have no reserve to release; kept for API parity with C++.
+
     def __len__(self) -> int:
         return len(self.ids)
 
@@ -101,15 +105,35 @@ def make_engine(prefer_cpp: bool = True, k1: float = 1.2, b: float = 0.75) -> Se
     return PyBM25Index(k1, b)
 
 
-def build_index(conn: sqlite3.Connection, engine: SearchEngine, source: str | None = None) -> int:
+def build_index(conn: sqlite3.Connection, engine: SearchEngine, source: str | None = None,
+                batch: int = 2000) -> list[str]:
+    """Index reports in rowid order and return their ids in insertion order.
+
+    Rows are streamed in batches so the full text of every report is never held
+    in Python memory at once; only the index keeps what it needs.
+    """
     sql = "SELECT report_id, narrative, synopsis, aircraft FROM reports"
     params: tuple = ()
     if source:
         sql += " WHERE source = ?"
         params = (source,)
-    ids, texts = [], []
-    for row in conn.execute(sql, params):
-        ids.append(row["report_id"])
-        texts.append(" ".join(filter(None, (row["narrative"], row["synopsis"], row["aircraft"]))))
-    engine.add_many(ids, texts)
-    return len(ids)
+    sql += " ORDER BY rowid"
+    all_ids: list[str] = []
+    cur = conn.execute(sql, params)
+    while rows := cur.fetchmany(batch):
+        ids = [r["report_id"] for r in rows]
+        texts = [" ".join(filter(None, (r["narrative"], r["synopsis"], r["aircraft"]))) for r in rows]
+        engine.add_many(ids, texts)
+        all_ids.extend(ids)
+    engine.compact()
+    _release_freed_memory()
+    return all_ids
+
+
+def _release_freed_memory() -> None:
+    """Ask glibc to hand freed heap pages back to the OS (no-op elsewhere)."""
+    try:
+        import ctypes
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):
+        pass

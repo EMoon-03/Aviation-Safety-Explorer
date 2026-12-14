@@ -1,10 +1,23 @@
 #!/bin/sh
-# Container entrypoint. Uses the real database if one was baked into the image;
-# otherwise builds a synthetic demo database so the site still runs (with a banner).
+# Container entrypoint.
+# 1. Use the database baked into the image, if there is one.
+# 2. Otherwise download the latest published build (AVSAFE_DATA_URL, on by default).
+#    This is how free hosts that build straight from GitHub get the real data.
+# 3. If that fails too, build synthetic demo data and show a demo banner.
 set -e
 
+if [ ! -f "$AVSAFE_DB" ] && [ "${AVSAFE_DATA_URL:-default}" != "none" ]; then
+  echo "No database at $AVSAFE_DB; downloading the latest data build."
+  if [ "${AVSAFE_DATA_URL:-default}" = "default" ]; then
+    avsafe --db "$AVSAFE_DB" fetch-data --model-dir "$AVSAFE_MODEL_DIR" || echo "Download failed."
+  else
+    avsafe --db "$AVSAFE_DB" fetch-data --model-dir "$AVSAFE_MODEL_DIR" --url "$AVSAFE_DATA_URL" \
+      || echo "Download failed."
+  fi
+fi
+
 if [ ! -f "$AVSAFE_DB" ]; then
-  echo "No database at $AVSAFE_DB; building demo data (the site will show a demo banner)."
+  echo "Still no database; building demo data (the site will show a demo banner)."
   DEMO_DIR=/tmp/avsafe-demo
   mkdir -p "$DEMO_DIR"
   cd "$DEMO_DIR"

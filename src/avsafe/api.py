@@ -108,17 +108,15 @@ class Store:
         self.demo = demo
         self.model_meta: dict | None = None
         try:
-            _, self.model_meta = classify.load_model(model_dir)
+            # Metadata only: predictions are precomputed, and the fitted model
+            # (a large TF-IDF vocabulary) would add hundreds of MB of memory.
+            self.model_meta = classify.load_meta(model_dir)
         except FileNotFoundError:
             pass
         self.engine = search.make_engine()
         self.engine_name = "Python" if isinstance(self.engine, search.PyBM25Index) else "C++"
-        rows = self.query("SELECT report_id, narrative, synopsis, aircraft FROM reports ORDER BY rowid")
-        self.ids = [r["report_id"] for r in rows]
-        self.engine.add_many(
-            self.ids,
-            [" ".join(filter(None, (r["narrative"], r["synopsis"], r["aircraft"]))) for r in rows],
-        )
+        with self.lock:
+            self.ids = search.build_index(self.conn, self.engine)
 
     @property
     def model_version(self) -> str:

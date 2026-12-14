@@ -16,12 +16,12 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import joblib
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score, classification_report, f1_score
-from sklearn.pipeline import Pipeline
+# scikit-learn is imported inside the functions that need it, so the web server
+# (which only reads model metadata) doesn't pay ~100 MB of memory to import it.
+if TYPE_CHECKING:
+    from sklearn.pipeline import Pipeline
 
 MODEL_FILE = "cause_model.joblib"
 META_FILE = "cause_model.json"
@@ -39,6 +39,10 @@ class TrainResult:
 
 
 def _build_pipeline() -> Pipeline:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
+
     return Pipeline([
         ("tfidf", TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True, stop_words="english")),
         ("clf", LogisticRegression(max_iter=2000, class_weight="balanced")),
@@ -60,6 +64,9 @@ def _training_rows(conn: sqlite3.Connection, min_examples: int) -> list[sqlite3.
 
 def train(conn: sqlite3.Connection, model_dir: Path, min_examples: int = 20,
           test_fraction: float = 0.2) -> TrainResult:
+    import joblib
+    from sklearn.metrics import accuracy_score, classification_report, f1_score
+
     rows = _training_rows(conn, min_examples)
     if len(rows) < 50:
         raise ValueError(f"Only {len(rows)} labeled NTSB reports; ingest more data before training.")
@@ -104,10 +111,20 @@ def train(conn: sqlite3.Connection, model_dir: Path, min_examples: int = 20,
     return result
 
 
+def load_meta(model_dir: Path) -> dict:
+    """Model metadata only. Cheap: the web server needs this, not the model itself."""
+    path = model_dir / META_FILE
+    if not path.exists():
+        raise FileNotFoundError(f"No model metadata at {path}. Run `avsafe train` first.")
+    return json.loads(path.read_text())
+
+
 def load_model(model_dir: Path) -> tuple[Pipeline, dict]:
     path = model_dir / MODEL_FILE
     if not path.exists():
         raise FileNotFoundError(f"No model at {path}. Run `avsafe train` first.")
+    import joblib
+
     return joblib.load(path), json.loads((model_dir / META_FILE).read_text())
 
 

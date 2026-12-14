@@ -36,6 +36,13 @@ public:
     std::vector<std::pair<std::string, double>> search_masked(const std::string& query, std::size_t k,
                                                               const std::vector<bool>& allowed) const;
 
+    // Releases spare vector capacity after the last add(). Postings lists grow by
+    // doubling, so this can return a large share of the index's memory.
+    void compact();
+
+    // Approximate heap bytes held by the index.
+    std::size_t memory_bytes() const;
+
     std::size_t size() const { return ids_.size(); }
     std::size_t vocab_size() const { return vocab_.size(); }
 
