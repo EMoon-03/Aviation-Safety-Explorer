@@ -4,7 +4,7 @@ Search and analyze aviation accident and incident reports from the NTSB and
 NASA's Aviation Safety Reporting System (ASRS): find similar past events,
 classify reports by cause, and flag cause categories that are rising.
 
-**Live site:** _add your Cloud Run link here after deploying ([docs/deploy.md](docs/deploy.md))._
+**Live site: https://aviation-safety-explorer-zeta.vercel.app** (website on Vercel, API on Google Cloud Run)
 
 ![Search results for "carburetor icing partial loss of power"](docs/images/search.png)
 
